@@ -27,7 +27,7 @@ input:not([type=radio]):not([type=checkbox]){width:100%;font:inherit;padding:8px
 .opt{display:block;padding:6px 10px;border:1px solid var(--line);border-radius:6px;margin:5px 0}
 label.opt{cursor:pointer}.opt:has(input:checked){background:var(--acc2);border-color:var(--acc)}
 .opt.ok{background:#d9f2e3;border-color:var(--ok);font-weight:600}
-audio{width:100%;height:45px;display:block;margin:8px 0}
+audio{width:320px;max-width:100%;height:45px;display:block;margin:8px 0}
 .media{width:100%;border:0;display:block;margin:8px 0}
 .demo{border:2px dashed var(--acc);background:var(--acc2)}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
@@ -88,17 +88,20 @@ function pop(title, html, btns = [], o = {}) {
 const msg = (t, h) => pop(t, h, [{ t: 'Đóng', v: 1 }]);
 
 /* ===== MEDIA ===== */
+// link trang GitHub (…/blob/…) -> link file thật (raw); Dropbox ?dl=0 -> ?raw=1
+const direct = u => u.trim().replace(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/, 'https://raw.githubusercontent.com/$1/$2/$3').replace(/(dropbox\.com\/.*)\?dl=0/, '$1?raw=1');
 function mediaHTML(url, kind) {
+  url = direct(url);
   const yt = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/), dr = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]+)/);
   const driveFrame = (id, h) => `<iframe class="media" style="height:${h}px" src="https://drive.google.com/file/d/${id}/preview" allow="autoplay;fullscreen"></iframe>`;
   if (kind === 'audio') { // thanh media 45px
     if (dr) return `<audio controls controlsList="nodownload" preload="metadata" data-fb="${dr[1]}" src="https://drive.google.com/uc?export=download&id=${dr[1]}"></audio>`;
     if (yt) return `<iframe class="media" style="height:200px" src="https://www.youtube.com/embed/${yt[1]}" allow="autoplay;fullscreen" allowfullscreen></iframe>`;
-    return `<audio controls controlsList="nodownload" preload="metadata" src="${esc(url.replace(/(dropbox\.com\/.*)\?dl=0/, '$1?raw=1'))}"></audio>`;
+    return `<audio controls controlsList="nodownload" preload="metadata" src="${esc(url)}"></audio>`;
   }
   if (yt) return `<iframe class="media" style="height:320px" src="https://www.youtube.com/embed/${yt[1]}" allow="autoplay;fullscreen" allowfullscreen></iframe>`;
   if (dr) return driveFrame(dr[1], 320);
-  return `<video class="media" style="height:320px;background:#000" controls src="${esc(url.replace(/(dropbox\.com\/.*)\?dl=0/, '$1?raw=1'))}"></video>`;
+  return `<video class="media" style="height:320px;background:#000" controls src="${esc(url)}"></video>`;
 }
 // Drive không cho phát trực tiếp (file lớn / chưa chia sẻ công khai) -> dùng trình phát của Drive
 document.addEventListener('error', e => { const a = e.target; if (a.tagName === 'AUDIO' && a.dataset.fb)
