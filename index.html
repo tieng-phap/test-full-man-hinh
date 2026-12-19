@@ -153,9 +153,13 @@ async function submit(reason) {
   if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
   $('#app').innerHTML = '<div class="card">Đang nộp bài…</div>';
   const r = await api({ action: 'submit', token: T.token, ...USER, answers, reason }).catch(() => ({ ok: false, error: 'Lỗi mạng' }));
-  const why = reason.startsWith('Vi phạm') ? `<p class="bad"><b>${esc(reason)}</b> — bài của bạn đã được nộp tự động.</p>` : `<p>${esc(reason)}.</p>`;
-  $('#app').innerHTML = `<h1>Đã kết thúc bài làm</h1><div class="card">${r.ok ? '' : '<p class="bad">' + esc(r.error) + '</p>'}</div>`;
-  pop('Kết quả', `${why}${r.ok ? `<p>Điểm của bạn: <b style="font-size:1.4rem">${r.score}/${r.total}</b></p>` : `<p class="bad">${esc(r.error)}</p>`}`, [{ t: 'Đóng', v: 1 }], { lock: true });
+  const viol = reason.startsWith('Vi phạm');
+  const pct = r.ok ? Math.round(r.score / r.total * 100) : 0;
+  $('#app').innerHTML = `<h1>Kết thúc bài làm</h1><div class="card" style="text-align:center">
+    ${r.ok ? `<p class="mute">Thí sinh: <b>${esc(USER.name)}</b></p><div style="font-size:3.4rem;font-weight:700;color:var(--acc);line-height:1.1">${r.score}<span class="mute" style="font-size:1.6rem">/${r.total}</span></div>
+    <p>Đúng <b>${pct}%</b> số câu &nbsp;·&nbsp; Thời gian còn lại khi nộp: <b>${mmss(r.remain * 1000)}</b></p>` : `<p class="bad">${esc(r.error)}</p>`}
+    <p class="${viol ? 'bad' : 'mute'}">${viol ? '<b>' + esc(reason) + '</b> — bài đã được nộp tự động.' : esc(reason)}</p>
+    <p class="mute">Bạn có thể đóng trang này.</p></div>`;
 }
 
 /* ===== GIÁM SÁT: chuyển tab / thoát fullscreen = nộp bài ===== */
@@ -166,11 +170,19 @@ addEventListener('beforeunload', e => { if (active) { e.preventDefault(); e.retu
 /* ===== ADMIN ===== */
 async function adminLogin() {
   let pw = '';
-  const ok = await pop('Đăng nhập Admin', '<label>Mật khẩu<input id="pw" type="password"></label>', [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Đăng nhập', v: 1 }], { ok: (v, w) => { pw = w.querySelector('#pw').value; } });
+  const ok = await pop('Đăng nhập Admin', `<label>Mật khẩu<input id="pw" type="text" value="${esc(typeof DEMO_ADMIN_PASS !== 'undefined' ? DEMO_ADMIN_PASS : '')}"></label>${typeof DEMO_ADMIN_PASS !== 'undefined' && DEMO_ADMIN_PASS ? '<p class="mute">Trang demo — mật khẩu admin: <b>' + esc(DEMO_ADMIN_PASS) + '</b></p>' : ''}`, [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Đăng nhập', v: 1 }], { ok: (v, w) => { pw = w.querySelector('#pw').value; } });
   if (!ok) return;
   const r = await api({ action: 'adminData', pass: pw });
   if (!r.ok) return msg('Lỗi', `<p class="bad">${esc(r.error)}</p>`);
   ADMIN = pw; adminPanel(r);
+}
+async function showResults() {
+  const r = await api({ action: 'adminResults', pass: ADMIN });
+  if (!r.ok) return msg('Lỗi', `<p class="bad">${esc(r.error)}</p>`);
+  const rows = r.rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}<br><small class="mute">${esc(x.email)}</small></td><td>${x.started ? fmt(x.started) : '-'}</td><td>${fmt(x.time)}</td>
+    <td><b>${x.score}/${x.total}</b></td><td>${x.remain == null ? '-' : mmss(x.remain * 1000)}</td><td>${esc(x.reason)}</td></tr>`).join('');
+  pop('Kết quả thí sinh (' + r.rows.length + ')', `<style>.rt{border-collapse:collapse;width:100%;font-size:.9rem}.rt th,.rt td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}.rt th{background:var(--acc2);position:sticky;top:-14px}</style>
+    <table class="rt"><tr><th>#</th><th>Thí sinh</th><th>Bắt đầu</th><th>Nộp lúc</th><th>Điểm</th><th>Còn lại</th><th>Lý do nộp</th></tr>${rows || '<tr><td colspan=7>Chưa có bài nộp.</td></tr>'}</table>`, [{ t: 'Tải lại', v: 'r', c: 'sec' }, { t: 'Đóng', v: 1 }], { w: 760, ok: v => { if (v === 'r') { showResults(); } } });
 }
 const loc = ms => new Date(+ms - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 function adminPanel(d) {
@@ -184,10 +196,11 @@ function adminPanel(d) {
     <label>Tên bài test<input id="a-t" value="${esc(c.title)}"></label>
     <div class="row"><label>Mở lúc<input id="a-s" type="datetime-local" value="${loc(c.start)}"></label><label>Khoá lúc<input id="a-e" type="datetime-local" value="${loc(c.end)}"></label></div>
     <div class="row"><label>Thời lượng (phút)<input id="a-d" type="number" value="${c.duration}"></label><label>Đổi mật khẩu admin<input id="a-p" type="password" placeholder="để trống nếu giữ"></label></div>
-    <button id="a-save">Lưu cấu hình</button><hr><h3>Bài nghe hiểu</h3>${lis}
+    <button id="a-save">Lưu cấu hình</button> <button class="sec" id="a-res">Xem kết quả thí sinh</button><hr><h3>Bài nghe hiểu</h3>${lis}
     <p class="mute">Link bài thi để gửi thí sinh: chính là địa chỉ trang này.</p>`, [{ t: 'Đóng', v: 1 }], { w: 560 });
   setTimeout(() => {
     const root = [...document.querySelectorAll('.pop')].pop(); if (!root) return;
+    root.querySelector('#a-res').onclick = showResults;
     root.querySelector('#a-save').onclick = async () => {
       const g = i => root.querySelector(i).value;
       const r = await api({ action: 'adminSave', pass: ADMIN, title: g('#a-t'), start: new Date(g('#a-s')).getTime(), end: new Date(g('#a-e')).getTime(), duration: g('#a-d'), adminPass: g('#a-p') });
