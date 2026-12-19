@@ -41,6 +41,8 @@ select.bl{font:inherit;padding:3px 6px;border:1px solid var(--acc);border-radius
 .passage{white-space:pre-wrap;line-height:2}.blk{display:flex;gap:8px;align-items:center;margin:6px 0}.blk input,.blk select{margin:0;font:inherit;padding:6px}.blk input{flex:1}
 .pe textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;margin:3px 0 10px}
 .opt[data-q]{cursor:pointer}.opt.ok::after{content:' ✓'}
+input.bl:not([type=radio]):not([type=checkbox]){width:9em;margin:0 3px;padding:3px 6px;border:1px solid var(--acc);display:inline-block}
+.q button,.card>button[data-a]{font-size:.9rem;padding:4px 12px}
 /* popup kéo-thả + đổi kích thước */
 .pop{position:fixed;display:flex;flex-direction:column;min-width:260px;min-height:140px;max-width:98vw;max-height:94vh;resize:both;overflow:hidden;background:#fff;border:1px solid var(--ink);border-radius:10px;box-shadow:0 12px 40px #0004}
 .ph{display:flex;justify-content:space-between;align-items:center;background:var(--ink);color:#fff;padding:8px 12px;cursor:move;touch-action:none;user-select:none}
@@ -98,9 +100,12 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-v]')
 /* ===== NỘI DUNG BÀI TEST (dùng chung cho thí sinh & admin) ===== */
 function body(qs, ps, admin) {
   let n = 0;
-  const qH = q => `<div class="q"><b>${++n}.</b> ${esc(q.question)}${['A', 'B', 'C', 'D'].map(k => admin
-    ? `<div class="opt${q.answer === k ? ' ok' : ''}" data-q="${q.id}" data-k="${k}" title="Bấm để đặt làm đáp án đúng"><b>${k}.</b> ${esc(q.options[k])}</div>`
-    : `<label class="opt"><input type="radio" name="${q.id}" value="${k}"> <b>${k}.</b> ${esc(q.options[k])}</label>`).join('')}</div>`;
+  const qH = q => `<div class="q"><b>${++n}.</b> ${esc(q.question)}${q.type === 'text'
+    ? (admin ? `<div class="opt ok">Đáp án: ${esc(q.answer)}</div>` : `<input class="tx" data-k="${q.id}" placeholder="Gõ đáp án của bạn" autocomplete="off" spellcheck="false">`)
+    : ['A', 'B', 'C', 'D'].filter(k => q.options[k] !== '' && q.options[k] != null).map(k => admin
+      ? `<div class="opt${q.answer === k ? ' ok' : ''}" data-q="${q.id}" data-k="${k}" title="Bấm để đặt làm đáp án đúng"><b>${k}.</b> ${esc(q.options[k])}</div>`
+      : `<label class="opt"><input type="radio" name="${q.id}" value="${k}"> <b>${k}.</b> ${esc(q.options[k])}</label>`).join('')}
+    ${admin ? `<div style="margin-top:6px"><button class="sec" data-a="qe" data-q="${q.id}">Sửa</button> <button class="sec" data-a="qd" data-q="${q.id}">Xoá</button></div>` : ''}</div>`;
   const prev = p => (p.audioUrl ? mediaHTML(p.audioUrl, 'audio') : '') + (p.videoUrl ? `<button class="sec" data-v="${esc(p.videoUrl)}" data-t="${esc(p.title)}">▶ Mở video bài nghe</button>` : '');
   const media = p => admin && p.kind === 'listening'
     ? `<div class="lk" data-pid="${esc(p.id)}"><b>Link bài nghe (admin)</b>
@@ -108,23 +113,27 @@ function body(qs, ps, admin) {
        <label>Link video — vị trí 2<input class="vi" value="${esc(p.videoUrl)}" placeholder="https://… .mp4 / Google Drive / YouTube"></label>
        <button data-a="save">Lưu link</button> <button class="sec" data-a="tr">Transcript</button> <button class="sec" data-a="tl">Bản dịch</button>
        <div class="prev">${prev(p)}</div></div>` : prev(p);
-  const solo = qs.filter(q => !q.passageId);
-  let h = solo.length ? `<div class="card"><h2>Phần 1 — Câu đơn</h2>${solo.map(qH).join('')}</div>` : '';
+  const solo = qs.filter(q => !q.passageId), pbar = p => `<p><button class="sec" data-a="pt" data-p="${esc(p.id)}">Sửa đoạn văn</button> <button class="sec" data-a="pd" data-p="${esc(p.id)}">Xoá đoạn văn</button></p>`;
+  let h = solo.length || admin ? `<div class="card"><h2>Phần 1 — Câu đơn</h2>${solo.map(qH).join('')}${admin ? '<button data-a="qn" data-p="">＋ Thêm câu đơn</button>' : ''}</div>` : '';
   ps.forEach(p => { const pq = qs.filter(q => q.passageId === p.id);
     if (p.kind === 'wordbank' || p.kind === 'dropdown') { h += admin ? peCard(p) : blankCard(p); return; }
-    if (!pq.length) return;
-    h += `<div class="card"><h2>${esc(p.title)}</h2><div class="passage">${esc(p.text)}</div>${media(p)}${pq.map(qH).join('')}</div>`; });
+    if (!pq.length && !admin) return;
+    h += `<div class="card"><h2>${esc(p.title)}</h2>${admin ? pbar(p) : ''}<div class="passage">${esc(p.text)}</div>${media(p)}${pq.map(qH).join('')}${admin ? `<button data-a="qn" data-p="${esc(p.id)}">＋ Thêm câu cho đoạn này</button>` : ''}</div>`; });
   return h;
 }
 /* --- đoạn văn điền từ: thí sinh --- */
-const blankCard = p => { const d = p.pub || {};
-  const t = esc(p.text).replace(/\[\[(\d+)\]\]/g, (m, n) => `<select class="bl" data-k="${esc(p.id)}#${n}"><option value="">(${n})</option>${(p.kind === 'wordbank' ? d.bank || [] : (d.opts || {})[n] || []).map(o => `<option>${esc(o)}</option>`).join('')}</select>`);
-  return `<div class="card"><h2>${esc(p.title)}</h2>${p.kind === 'wordbank' ? `<div class="bank"><b>Từ cho sẵn:</b> ${(d.bank || []).map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}<div class="passage">${t}</div></div>`; };
+const blankCard = p => { const d = p.pub || {}, bank = d.bank || [];
+  const t = esc(p.text).replace(/\[\[(\d+)\]\]/g, (m, n) => p.kind === 'wordbank'
+    ? `<input class="bl tx" data-k="${esc(p.id)}#${n}" placeholder="(${n})" autocomplete="off" spellcheck="false">`
+    : `<select class="bl" data-k="${esc(p.id)}#${n}"><option value="">(${n})</option>${((d.opts || {})[n] || []).map(o => `<option>${esc(o)}</option>`).join('')}</select>`);
+  return `<div class="card"><h2>${esc(p.title)}</h2>${p.kind === 'wordbank' ? `<p class="mute">Gõ từ thích hợp vào mỗi chỗ trống.</p>${bank.length ? `<div class="bank"><b>Từ cho sẵn:</b> ${bank.map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}` : ''}<div class="passage">${t}</div></div>`; };
 /* --- đoạn văn điền từ: trình sửa của admin --- */
 const PE = {}, lst = x => String(x || '').split(',').map(v => v.trim()).filter(Boolean);
 const peNums = t => [...new Set([...t.matchAll(/\[\[(\d+)\]\]/g)].map(m => +m[1]))].sort((a, b) => a - b);
 const peOpts = (p, s, n) => '<option value="">— đáp án đúng —</option>' + lst(p.kind === 'wordbank' ? s.bank : s.opts[n]).map(x => `<option${s.ans[n] === x ? ' selected' : ''}>${esc(x)}</option>`).join('');
-const peRows = p => { const s = PE[p.id]; return peNums(s.text).map(n => `<div class="blk" data-n="${n}"><b>(${n})</b>${p.kind === 'dropdown' ? `<input class="pe-o" value="${esc(s.opts[n] || '')}" placeholder="các lựa chọn, cách nhau bằng dấu phẩy">` : ''}<select class="pe-a">${peOpts(p, s, n)}</select></div>`).join('') || '<p class="mute">Chưa có chỗ trống. Gõ [[1]], [[2]]… vào đoạn văn.</p>'; };
+const peRows = p => { const s = PE[p.id]; return peNums(s.text).map(n => `<div class="blk" data-n="${n}"><b>(${n})</b>${p.kind === 'dropdown'
+  ? `<input class="pe-o" value="${esc(s.opts[n] || '')}" placeholder="các lựa chọn, cách nhau bằng dấu phẩy"><select class="pe-a">${peOpts(p, s, n)}</select>`
+  : `<input class="pe-a" value="${esc(s.ans[n] || '')}" placeholder="đáp án đúng (nhiều đáp án chấp nhận: a|b)">`}</div>`).join('') || '<p class="mute">Chưa có chỗ trống. Gõ [[1]], [[2]]… vào đoạn văn.</p>'; };
 function peCard(p) {
   let d = {}; try { d = JSON.parse(p.data || '{}'); } catch (e) {}
   const s = PE[p.id] = { text: p.text, bank: (d.bank || []).join(', '), ans: {}, opts: {} };
@@ -132,8 +141,8 @@ function peCard(p) {
   return `<div class="card pe" data-pid="${esc(p.id)}"><h2>${p.kind === 'wordbank' ? 'Điền từ cho sẵn' : 'Chỗ trống dạng menu chọn'} — chỉnh sửa</h2>
    <label>Tiêu đề<input class="pe-t" value="${esc(p.title)}"></label>
    <label>Đoạn văn (đánh dấu chỗ trống bằng [[1]], [[2]], …)<textarea class="pe-x" rows="5">${esc(p.text)}</textarea></label>
-   ${p.kind === 'wordbank' ? `<label>Từ cho sẵn (cách nhau bằng dấu phẩy)<input class="pe-bank" value="${esc(s.bank)}"></label>` : ''}
-   <b>Đáp án từng chỗ trống</b><div class="pe-rows">${peRows(p)}</div><br><button data-a="pe">Lưu đoạn văn này</button></div>`;
+   ${p.kind === 'wordbank' ? `<label>Từ gợi ý hiển thị phía trên (không bắt buộc, cách nhau bằng dấu phẩy) — thí sinh phải gõ chữ vào chỗ trống<input class="pe-bank" value="${esc(s.bank)}"></label>` : ''}
+   <b>Đáp án từng chỗ trống</b><div class="pe-rows">${peRows(p)}</div><br><button data-a="pe">Lưu đoạn văn này</button> <button class="sec" data-a="pd" data-p="${esc(p.id)}">Xoá đoạn văn</button></div>`;
 }
 const timeInfo = t => `<p>Thời gian làm bài: <b>${fmt(t.start)}</b> → <b>${fmt(t.end)}</b> &nbsp;·&nbsp; Thời lượng: <b>${t.duration} phút</b></p>`;
 
@@ -144,11 +153,9 @@ async function home() {
   const r = await api({ action: 'list' }).catch(() => null);
   if (!r || !r.ok) { $('#app').innerHTML = '<div class="card bad">Không kết nối được máy chủ. Kiểm tra API_URL trong config.js.</div>'; return; }
   LIST = r.tests; OFFSET = r.now - Date.now();
-  const pw = typeof DEMO_ADMIN_PASS !== 'undefined' && DEMO_ADMIN_PASS;
-  $('#app').innerHTML = `<h1>Online English Tests</h1><p class="mute">Chọn một bài test để làm thử.</p>
+  $('#app').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>Online English Tests</h1><button id="adm" class="sec">Admin</button></div><p class="mute">Chọn một bài test để làm thử.</p>
    ${LIST.map(t => `<div class="card" data-id="${t.id}"><h2>${esc(t.title)}</h2>${timeInfo(t)}
-     <p><span class="status"></span> <span class="mute cd"></span></p><button class="go">Bắt đầu làm bài</button></div>`).join('') || '<div class="card">Hiện chưa có bài test nào được bật.</div>'}
-   <div class="card demo"><b>Dùng thử trang quản trị</b>${pw ? `<p>Mật khẩu admin: <b>${esc(DEMO_ADMIN_PASS)}</b></p>` : ''}<button id="adm" class="sec">Vào trang Admin</button></div>`;
+     <p><span class="status"></span> <span class="mute cd"></span></p><button class="go">Bắt đầu làm bài</button></div>`).join('') || '<div class="card">Hiện chưa có bài test nào được bật.</div>'}`;
   document.querySelectorAll('.go').forEach(b => b.onclick = () => startFlow(b.closest('.card').dataset.id));
   $('#adm').onclick = adminLogin;
   const upd = () => document.querySelectorAll('.card[data-id]').forEach(c => { const t = LIST.find(x => x.id === c.dataset.id), n = Date.now() + OFFSET, s = c.querySelector('.status');
@@ -185,7 +192,7 @@ function renderTest() {
   const tl = () => { const left = T.deadline - (Date.now() + OFFSET); $('#tl').textContent = mmss(left); if (left <= 0) submit('Hết giờ'); };
   tl(); timer = setInterval(tl, 500);
 }
-const collect = () => { const a = {}; document.querySelectorAll('input[type=radio]:checked').forEach(i => a[i.name] = i.value); document.querySelectorAll('select[data-k]').forEach(x => { if (x.value) a[x.dataset.k] = x.value; }); return a; };
+const collect = () => { const a = {}; document.querySelectorAll('input[type=radio]:checked').forEach(i => a[i.name] = i.value); document.querySelectorAll('select[data-k]').forEach(x => { if (x.value) a[x.dataset.k] = x.value; }); document.querySelectorAll('input.tx').forEach(x => { const v = x.value.trim(); if (v) a[x.dataset.k] = v; }); return a; };
 
 async function submit(reason) {
   if (done) return; done = true; active = false; clearInterval(timer);
@@ -210,8 +217,7 @@ addEventListener('beforeunload', e => { if (active) { e.preventDefault(); e.retu
 let ADMIN, AD, TAB;
 async function adminLogin() {
   let pw = '';
-  const def = typeof DEMO_ADMIN_PASS !== 'undefined' ? DEMO_ADMIN_PASS : '';
-  if (!await pop('Đăng nhập Admin', `<label>Mật khẩu<input id="pw" value="${esc(def)}"></label>`, [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Đăng nhập', v: 1 }], { ok: (v, w) => { pw = w.querySelector('#pw').value; } })) return;
+  if (!await pop('Đăng nhập Admin', `<label>Mật khẩu<input id="pw" type="password" autocomplete="current-password"></label>`, [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Đăng nhập', v: 1 }], { ok: (v, w) => { pw = w.querySelector('#pw').value; } })) return;
   const r = await api({ action: 'adminData', pass: pw });
   if (!r.ok) return msg('Lỗi', `<p class="bad">${esc(r.error)}</p>`);
   ADMIN = pw; AD = r; clearInterval(tick); adminView(AD.tests[0]?.id || 'res');
@@ -224,6 +230,45 @@ function adminView(tab) {
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => adminView(b.dataset.tab));
   tab === 'res' ? resultsTab() : testTab(AD.tests.find(t => t.id === tab));
 }
+const refresh = () => { const y = scrollY; adminView(TAB); scrollTo(0, y); };
+async function qEditor(t, q, pid) {
+  const isNew = !q; q = q || { type: 'mcq', question: '', A: '', B: '', C: '', D: '', answer: 'A' }; let out;
+  const go = await pop(isNew ? 'Thêm câu hỏi' : 'Sửa câu hỏi', `<label>Loại câu<select id="qe-ty" style="font:inherit;padding:6px;margin:0 0 10px 8px" onchange="document.getElementById('qe-opt').hidden=this.value==='text';document.getElementById('qe-txt').hidden=this.value!=='text'">
+    ${[['mcq', 'Trắc nghiệm'], ['fill', 'Điền từ — chọn đáp án'], ['text', 'Điền từ — gõ chữ']].map(([v, l]) => `<option value="${v}"${q.type === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Câu hỏi (chỗ trống viết ___)<textarea id="qe-q" rows="2" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;margin:3px 0 10px">${esc(q.question)}</textarea></label>
+    <div id="qe-opt"${q.type === 'text' ? ' hidden' : ''}>${['A', 'B', 'C', 'D'].map(k => `<label>Lựa chọn ${k}<input id="qe-${k}" value="${esc(q[k])}"></label>`).join('')}
+      <label>Đáp án đúng<select id="qe-a" style="font:inherit;padding:6px;margin-left:8px">${['A', 'B', 'C', 'D'].map(k => `<option${q.answer === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label></div>
+    <div id="qe-txt"${q.type === 'text' ? '' : ' hidden'}><label>Đáp án đúng (nhiều đáp án chấp nhận: a|b)<input id="qe-t" value="${q.type === 'text' ? esc(q.answer) : ''}"></label></div><p id="qe-er" class="bad"></p>`,
+    [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Lưu', v: 1 }], { w: 520, ok: (v, w) => { if (!v) return true;
+      const g = i => w.querySelector(i).value.trim(), bad = m => { w.querySelector('#qe-er').textContent = m; return false; }, ty = g('#qe-ty');
+      const o = { id: q.id || '', testId: t.id, passageId: q.passageId ?? pid ?? '', type: ty, question: g('#qe-q') };
+      if (!o.question) return bad('Nhập nội dung câu hỏi.');
+      if (ty === 'text') { o.answer = g('#qe-t'); if (!o.answer) return bad('Nhập đáp án đúng.'); }
+      else { ['A', 'B', 'C', 'D'].forEach(k => o[k] = g('#qe-' + k)); o.answer = g('#qe-a'); if (!o.A || !o.B) return bad('Cần ít nhất lựa chọn A và B.'); if (!o[o.answer]) return bad('Đáp án đúng phải là một lựa chọn đã nhập.'); }
+      out = o; } });
+  if (!go) return;
+  const r = await api({ action: 'adminQuestion', pass: ADMIN, q: out });
+  if (!r.ok) return msg('Lỗi', '<p class="bad">Không lưu được câu hỏi.</p>');
+  out.id = r.id; const i = AD.questions.findIndex(x => x.id === out.id); i < 0 ? AD.questions.push(out) : AD.questions[i] = out; refresh();
+}
+async function pEditor(t, p) {
+  const isNew = !p; let out;
+  const go = await pop(isNew ? 'Thêm đoạn văn' : 'Sửa đoạn văn', `${isNew ? `<label>Loại đoạn văn<select id="pe2-k" style="font:inherit;padding:6px;margin:0 0 10px 8px">
+      <option value="reading">Đọc hiểu</option><option value="listening">Nghe hiểu</option><option value="wordbank">Điền từ (gõ chữ)</option><option value="dropdown">Chỗ trống dạng menu chọn</option></select></label>` : ''}
+    <label>Tiêu đề<input id="pe2-t" value="${esc(p?.title || '')}"></label>
+    <label>Nội dung (chỗ trống đánh dấu [[1]], [[2]]…)<textarea id="pe2-x" rows="6" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px">${esc(p?.text || '')}</textarea></label><p id="pe2-er" class="bad"></p>`,
+    [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Lưu', v: 1 }], { w: 520, ok: (v, w) => { if (!v) return true;
+      const g = i => w.querySelector(i)?.value.trim(); out = { title: g('#pe2-t'), text: w.querySelector('#pe2-x').value.trim(), kind: p?.kind || g('#pe2-k') };
+      if (!out.title || !out.text) { w.querySelector('#pe2-er').textContent = 'Nhập tiêu đề và nội dung.'; return false; } } });
+  if (!go) return;
+  const blank = out.kind === 'wordbank' || out.kind === 'dropdown';
+  const data = isNew && blank ? JSON.stringify(out.kind === 'wordbank' ? { bank: [], answers: {} } : { blanks: {} }) : undefined;
+  const r = await api({ action: 'adminPassage', pass: ADMIN, passageId: p?.id || '', testId: t.id, kind: out.kind, title: out.title, text: out.text, data });
+  if (!r.ok) return msg('Lỗi', '<p class="bad">Không lưu được.</p>');
+  if (isNew) AD.passages.push({ id: r.id, testId: t.id, kind: out.kind, title: out.title, text: out.text, audioUrl: '', videoUrl: '', transcript: '', translation: '', data: data || '' });
+  else Object.assign(p, { title: out.title, text: out.text });
+  refresh(); if (isNew && blank) msg('Đã thêm đoạn văn', '<p>Hãy nhập đáp án cho từng chỗ trống trong khung chỉnh sửa vừa xuất hiện rồi bấm <b>Lưu đoạn văn này</b>.</p>');
+}
 function testTab(t) {
   const qs = AD.questions.filter(q => q.testId === t.id).map(q => ({ ...q, options: { A: q.A, B: q.B, C: q.C, D: q.D } }));
   const ps = AD.passages.filter(p => p.testId === t.id);
@@ -232,11 +277,11 @@ function testTab(t) {
     <div class="row"><label>Mở lúc<input id="c-s" type="datetime-local" value="${loc(t.start)}"></label><label>Khoá lúc<input id="c-e" type="datetime-local" value="${loc(t.end)}"></label><label>Thời lượng (phút)<input id="c-d" type="number" min="1" value="${t.duration}"></label></div>
     <label><input type="checkbox" id="c-a" ${t.active ? 'checked' : ''}> <b>Bật bài test này</b> (hiện cho thí sinh làm)</label><br><br>
     <button data-a="st">Lưu cấu hình</button></div>
-    <p class="mute">Bên dưới là nội dung bài; đáp án đúng được tô xanh — bấm vào một lựa chọn để đổi đáp án đúng. Đoạn văn điền từ có khung chỉnh sửa riêng.</p>${body(qs, ps, true)}`;
+    <p class="mute">Bên dưới là nội dung bài; đáp án đúng được tô xanh — bấm vào một lựa chọn để đổi đáp án đúng. Mỗi câu có nút Sửa / Xoá; đoạn văn điền từ có khung chỉnh sửa riêng.</p>${body(qs, ps, true)}<p><button class="sec" data-a="pn">＋ Thêm đoạn văn</button></p>`;
   $('#admc').oninput = e => { const card = e.target.closest('.pe'); if (!card) return;
     const p = AD.passages.find(x => x.id === card.dataset.pid), s = PE[p.id], t = e.target, rows = card.querySelector('.pe-rows');
     if (t.classList.contains('pe-x')) { s.text = t.value; rows.innerHTML = peRows(p); }
-    else if (t.classList.contains('pe-bank')) { s.bank = t.value; rows.innerHTML = peRows(p); }
+    else if (t.classList.contains('pe-bank')) { s.bank = t.value; }
     else if (t.closest('.blk')) { const row = t.closest('.blk'), n = row.dataset.n;
       if (t.classList.contains('pe-o')) { s.opts[n] = t.value; row.querySelector('.pe-a').innerHTML = peOpts(p, s, n); } else s.ans[n] = t.value; } };
   $('#admc').onclick = async e => {
@@ -249,7 +294,7 @@ function testTab(t) {
       const card = b.closest('.pe'), p = AD.passages.find(x => x.id === card.dataset.pid), s = PE[p.id], ns = peNums(s.text);
       if (!ns.length) return msg('Thiếu chỗ trống', '<p class="bad">Đoạn văn cần có ít nhất một chỗ trống dạng [[1]].</p>');
       let data;
-      if (p.kind === 'wordbank') { const bank = lst(s.bank), answers = {}; for (const n of ns) { if (!bank.includes(s.ans[n])) return msg('Thiếu đáp án', `<p class="bad">Chỗ trống (${n}) chưa chọn đáp án nằm trong khung từ cho sẵn.</p>`); answers[n] = s.ans[n]; } data = { bank, answers }; }
+      if (p.kind === 'wordbank') { const bank = lst(s.bank), answers = {}; for (const n of ns) { const v = String(s.ans[n] || '').trim(); if (!v) return msg('Thiếu đáp án', `<p class="bad">Chỗ trống (${n}) chưa có đáp án.</p>`); answers[n] = v; } data = { bank, answers }; }
       else { const blanks = {}; for (const n of ns) { const options = lst(s.opts[n]); if (options.length < 2 || !options.includes(s.ans[n])) return msg('Thiếu đáp án', `<p class="bad">Chỗ trống (${n}) cần ít nhất 2 lựa chọn và phải chọn đáp án đúng.</p>`); blanks[n] = { options, answer: s.ans[n] }; } data = { blanks }; }
       const title = card.querySelector('.pe-t').value.trim() || p.title, r = await api({ action: 'adminPassage', pass: ADMIN, passageId: p.id, title, text: s.text, data: JSON.stringify(data) });
       if (r.ok) { p.title = title; p.text = s.text; p.data = JSON.stringify(data); }
@@ -262,6 +307,16 @@ function testTab(t) {
       const r = await api({ action: 'adminSaveTest', pass: ADMIN, testId: t.id, ...o });
       if (r.ok) { Object.assign(t, o); adminView(t.id); }
       return msg(r.ok ? 'Đã lưu' : 'Lỗi', r.ok ? '<p>Đã lưu cấu hình bài test.</p>' : '<p class="bad">Không lưu được.</p>');
+    }
+    if (a === 'qn' || a === 'qe') return qEditor(t, a === 'qe' ? AD.questions.find(x => x.id === b.dataset.q) : null, b.dataset.p);
+    if (a === 'pn' || a === 'pt') return pEditor(t, a === 'pt' ? AD.passages.find(x => x.id === b.dataset.p) : null);
+    if (a === 'qd' || a === 'pd') {
+      const isQ = a === 'qd', id = isQ ? b.dataset.q : b.dataset.p;
+      if (!await pop(isQ ? 'Xoá câu hỏi?' : 'Xoá đoạn văn?', `<p>${isQ ? 'Xoá câu hỏi này?' : 'Xoá đoạn văn này cùng tất cả câu hỏi của nó?'} Không thể hoàn tác.</p>`, [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Xoá', v: 1, c: 'dng' }])) return;
+      const r = await api({ action: 'adminDelete', pass: ADMIN, what: isQ ? 'question' : 'passage', id });
+      if (!r.ok) return msg('Lỗi', '<p class="bad">Không xoá được.</p>');
+      if (isQ) AD.questions = AD.questions.filter(x => x.id !== id); else { AD.passages = AD.passages.filter(x => x.id !== id); AD.questions = AD.questions.filter(x => x.passageId !== id); }
+      return refresh();
     }
     const card = b.closest('.lk'), p = AD.passages.find(x => x.id === card.dataset.pid);
     if (a === 'save') {
