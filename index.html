@@ -89,11 +89,20 @@ const msg = (t, h) => pop(t, h, [{ t: 'Đóng', v: 1 }]);
 
 /* ===== MEDIA ===== */
 function mediaHTML(url, kind) {
-  const yt = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/), dr = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/), h = kind === 'audio' ? 45 : 320;
-  if (yt) return `<iframe class="media" style="height:${h}px" src="https://www.youtube.com/embed/${yt[1]}" allow="autoplay;fullscreen" allowfullscreen></iframe>`;
-  if (dr) return `<iframe class="media" style="height:${h}px" src="https://drive.google.com/file/d/${dr[1]}/preview" allow="autoplay;fullscreen"></iframe>`;
-  return kind === 'audio' ? `<audio controls controlsList="nodownload" src="${esc(url)}"></audio>` : `<video class="media" style="height:320px;background:#000" controls src="${esc(url)}"></video>`;
+  const yt = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/), dr = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]+)/);
+  const driveFrame = (id, h) => `<iframe class="media" style="height:${h}px" src="https://drive.google.com/file/d/${id}/preview" allow="autoplay;fullscreen"></iframe>`;
+  if (kind === 'audio') { // thanh media 45px
+    if (dr) return `<audio controls controlsList="nodownload" preload="metadata" data-fb="${dr[1]}" src="https://drive.google.com/uc?export=download&id=${dr[1]}"></audio>`;
+    if (yt) return `<iframe class="media" style="height:200px" src="https://www.youtube.com/embed/${yt[1]}" allow="autoplay;fullscreen" allowfullscreen></iframe>`;
+    return `<audio controls controlsList="nodownload" preload="metadata" src="${esc(url.replace(/(dropbox\.com\/.*)\?dl=0/, '$1?raw=1'))}"></audio>`;
+  }
+  if (yt) return `<iframe class="media" style="height:320px" src="https://www.youtube.com/embed/${yt[1]}" allow="autoplay;fullscreen" allowfullscreen></iframe>`;
+  if (dr) return driveFrame(dr[1], 320);
+  return `<video class="media" style="height:320px;background:#000" controls src="${esc(url.replace(/(dropbox\.com\/.*)\?dl=0/, '$1?raw=1'))}"></video>`;
 }
+// Drive không cho phát trực tiếp (file lớn / chưa chia sẻ công khai) -> dùng trình phát của Drive
+document.addEventListener('error', e => { const a = e.target; if (a.tagName === 'AUDIO' && a.dataset.fb)
+  a.outerHTML = `<iframe class="media" style="height:120px" src="https://drive.google.com/file/d/${a.dataset.fb}/preview" allow="autoplay"></iframe>`; }, true);
 const openVideo = (url, t) => pop(esc(t || 'Video'), mediaHTML(url, 'video'), [{ t: 'Đóng', v: 1 }], { w: 560 });
 document.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) openVideo(b.dataset.v, b.dataset.t); });
 
