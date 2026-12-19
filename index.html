@@ -1,1 +1,211 @@
-a
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online Test</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f5;--card:#fff;--ink:#14232e;--mute:#5d6e7a;--line:#d3dce2;--acc:#0b6e8a;--acc2:#e7f3f7;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Be Vietnam Pro',system-ui,sans-serif}
+#app{max-width:820px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:1.7rem;margin:.2em 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}
+.mute{color:var(--mute)} .bad{color:var(--bad)}
+button{font:inherit;cursor:pointer;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;padding:8px 16px}
+button.sec{background:#fff;color:var(--acc)} button.dng{background:var(--bad);border-color:var(--bad)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid #7cc4d8;outline-offset:2px}
+input[type=text],input[type=email],input[type=password],input[type=datetime-local],input[type=number],input:not([type]){width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;margin:3px 0 10px}
+.status{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;font-size:.9rem}
+.s-open{background:#d9f2e3;color:#14683a}.s-wait{background:#fff0cc;color:#7a5600}.s-closed{background:#f8dcd9;color:var(--bad)}
+.bar{position:sticky;top:0;z-index:50;background:var(--ink);color:#fff;display:flex;gap:14px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:0 0 10px 10px}
+.bar b{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.passage{background:var(--acc2);border-left:4px solid var(--acc);padding:12px 16px;border-radius:6px;margin:10px 0}
+.q{margin:14px 0;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+.opt{display:block;padding:6px 10px;border:1px solid var(--line);border-radius:6px;margin:5px 0;cursor:pointer}
+.opt:has(input:checked){background:var(--acc2);border-color:var(--acc)}
+audio{width:100%;height:45px;display:block;margin:8px 0}
+.media{width:100%;border:0;display:block;margin:8px 0}
+/* popup kéo-thả + đổi kích thước */
+.pop{position:fixed;display:flex;flex-direction:column;min-width:260px;min-height:140px;max-width:98vw;max-height:94vh;resize:both;overflow:hidden;background:#fff;border:1px solid var(--ink);border-radius:10px;box-shadow:0 12px 40px #0004}
+.ph{display:flex;justify-content:space-between;align-items:center;background:var(--ink);color:#fff;padding:8px 12px;cursor:move;touch-action:none;user-select:none}
+.ph .x{background:none;border:0;color:#fff;font-size:1.4rem;padding:0 6px;line-height:1}
+.pb{padding:14px;overflow:auto;flex:1}.pf{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid var(--line)}
+.pf:empty{display:none}
+.pb ul{padding-left:20px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+</head>
+<body>
+<div id="app"><p class="mute">Đang tải…</p></div>
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = ms => new Date(ms).toLocaleString('vi-VN');
+const mmss = ms => { ms = Math.max(0, ms); const s = Math.floor(ms / 1000); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+async function api(body) {
+  const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  return r.json();
+}
+
+/* ===== POPUP kéo / đổi kích thước (thay alert) ===== */
+let Z = 1000;
+function pop(title, html, btns = [], o = {}) {
+  return new Promise(res => {
+    const w = document.createElement('div'); w.className = 'pop'; w.style.zIndex = ++Z;
+    const W = Math.min(o.w || 440, innerWidth - 16);
+    w.style.width = W + 'px'; w.style.left = Math.max(8, (innerWidth - W) / 2 + (Z % 5) * 14) + 'px'; w.style.top = Math.max(8, innerHeight * .12 + (Z % 5) * 14) + 'px';
+    w.innerHTML = `<div class="ph"><b>${title}</b>${o.lock ? '' : '<button class="x" aria-label="Đóng">×</button>'}</div><div class="pb">${html}</div><div class="pf"></div>`;
+    const close = v => { w.remove(); res(v); };
+    const pf = w.querySelector('.pf');
+    btns.forEach(b => { const e = document.createElement('button'); e.textContent = b.t; if (b.c) e.className = b.c;
+      e.onclick = () => { if (o.ok && o.ok(b.v, w) === false) return; close(b.v); }; pf.append(e); });
+    if (!o.lock) w.querySelector('.x').onclick = () => close(null);
+    const h = w.querySelector('.ph'); let dx, dy, drag = false;
+    h.onpointerdown = e => { if (e.target.closest('.x')) return; drag = true; dx = e.clientX - w.offsetLeft; dy = e.clientY - w.offsetTop; h.setPointerCapture(e.pointerId); w.style.zIndex = ++Z; };
+    h.onpointermove = e => { if (drag) { w.style.left = Math.min(innerWidth - 60, Math.max(-W + 80, e.clientX - dx)) + 'px'; w.style.top = Math.min(innerHeight - 40, Math.max(0, e.clientY - dy)) + 'px'; } };
+    h.onpointerup = () => drag = false;
+    w.onpointerdown = () => { w.style.zIndex = ++Z; };
+    document.body.append(w); w.querySelector('input,button')?.focus();
+  });
+}
+const msg = (t, h) => pop(t, h, [{ t: 'Đóng', v: 1 }]);
+
+/* ===== MEDIA ===== */
+function mediaHTML(url, kind) {
+  const yt = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/), dr = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/);
+  const h = kind === 'audio' ? 45 : 320;
+  if (yt) return `<iframe class="media" style="height:${h}px" src="https://www.youtube.com/embed/${yt[1]}" allow="autoplay;fullscreen" allowfullscreen></iframe>`;
+  if (dr) return `<iframe class="media" style="height:${h}px" src="https://drive.google.com/file/d/${dr[1]}/preview" allow="autoplay;fullscreen"></iframe>`;
+  return kind === 'audio' ? `<audio controls controlsList="nodownload" src="${esc(url)}"></audio>` : `<video class="media" style="height:320px;background:#000" controls src="${esc(url)}"></video>`;
+}
+const openVideo = (url, t) => pop(esc(t || 'Video'), mediaHTML(url, 'video'), [{ t: 'Đóng', v: 1 }], { w: 560 });
+
+/* ===== TRANG CHÍNH ===== */
+let INFO, OFFSET = 0, ADMIN = null, tick;
+async function home() {
+  clearInterval(tick);
+  const r = await api({ action: 'info' }).catch(() => null);
+  if (!r || !r.ok) { $('#app').innerHTML = '<div class="card bad">Không kết nối được máy chủ. Kiểm tra API_URL.</div>'; return; }
+  INFO = r; OFFSET = r.now - Date.now();
+  $('#app').innerHTML = `<h1>${esc(r.title)}</h1>
+   <div class="card"><p>Thời gian làm bài: <b>${fmt(r.start)}</b> → <b>${fmt(r.end)}</b></p>
+   <p>Thời lượng: <b>${r.duration} phút</b> &nbsp; <span id="st" class="status"></span> <span id="cd" class="mute"></span></p>
+   <button id="go">Bắt đầu làm bài</button></div>
+   <p><button class="sec" id="adm">Admin</button></p>`;
+  $('#go').onclick = startFlow; $('#adm').onclick = adminLogin;
+  const upd = () => { const n = Date.now() + OFFSET, s = $('#st'); if (!s) return;
+    const st = n < INFO.start ? 0 : n <= INFO.end ? 1 : 2;
+    s.className = 'status ' + ['s-wait', 's-open', 's-closed'][st];
+    s.textContent = ['Chưa mở', 'Đang mở', 'Đã khoá'][st];
+    $('#cd').textContent = st === 0 ? 'Mở sau ' + mmss(INFO.start - n) : st === 1 ? 'Khoá sau ' + mmss(INFO.end - n) : '';
+    $('#go').disabled = st !== 1; };
+  upd(); tick = setInterval(upd, 1000);
+}
+
+/* ===== LUỒNG VÀO THI: thông tin → quy tắc → xác nhận → fullscreen ===== */
+let USER = {}, T = null, active = false, done = false, timer;
+async function startFlow() {
+  const f = await pop('Thông tin thí sinh', `<label>Họ và tên<input id="nm" autocomplete="name"></label><label>Email (không bắt buộc)<input id="em" type="email"></label><p id="er" class="bad"></p>`,
+    [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Tiếp tục', v: 1 }],
+    { ok: (v, w) => { if (!v) return true; const n = w.querySelector('#nm').value.trim(); if (!n) { w.querySelector('#er').textContent = 'Vui lòng nhập họ tên.'; return false; } USER = { name: n, email: w.querySelector('#em').value.trim() }; } });
+  if (!f) return;
+  const rules = await pop('Quy tắc làm bài — vui lòng đọc kỹ', `<ul><li>Bài thi sẽ chạy ở <b>chế độ toàn màn hình</b>.</li>
+   <li>Nếu bạn <b>chuyển tab, thu nhỏ trình duyệt hoặc thoát toàn màn hình</b>, hệ thống xem như bạn <b>nộp bài ngay lập tức</b> và không thể làm lại.</li>
+   <li>Đồng hồ đếm ngược <b>${INFO.duration} phút</b>; hết giờ bài sẽ tự động nộp.</li>
+   <li>Không tải lại hoặc đóng trang trong khi làm bài.</li></ul>`, [{ t: 'Quay lại', v: 0, c: 'sec' }, { t: 'Tôi đã hiểu quy tắc', v: 1 }], { lock: true, w: 480 });
+  if (!rules) return;
+  const ready = await pop('Xác nhận', `<p>Bạn đã sẵn sàng làm bài chưa? Khi bấm <b>Sẵn sàng</b>, đồng hồ sẽ bắt đầu chạy và trình duyệt sẽ chuyển sang toàn màn hình.</p>`, [{ t: 'Chưa', v: 0, c: 'sec' }, { t: 'Sẵn sàng', v: 1 }], { lock: true });
+  if (!ready) return;
+  try { await document.documentElement.requestFullscreen(); } catch (e) { return msg('Không thể bật toàn màn hình', '<p>Trình duyệt/thiết bị của bạn không hỗ trợ toàn màn hình. Hãy dùng Chrome/Edge/Firefox trên máy tính.</p>'); }
+  const r = await api({ action: 'begin', ...USER }).catch(() => ({ ok: false, error: 'Lỗi mạng' }));
+  if (!r.ok) { document.exitFullscreen?.(); return msg('Không thể bắt đầu', `<p class="bad">${esc(r.error)}</p>`); }
+  T = r; OFFSET = r.now - Date.now(); done = false; active = true; clearInterval(tick); renderTest();
+}
+
+function renderTest() {
+  const ps = Object.fromEntries(T.passages.map(p => [p.id, p]));
+  const qHTML = (q, i) => `<div class="q"><b>${i}.</b> ${esc(q.question)}${['A', 'B', 'C', 'D'].map(k => `<label class="opt"><input type="radio" name="${q.id}" value="${k}"> <b>${k}.</b> ${esc(q.options[k])}</label>`).join('')}</div>`;
+  let n = 0, html = `<div class="bar"><span>${esc(USER.name)}</span><span>Còn lại: <b id="tl"></b></span><button class="dng" id="sub">Nộp bài</button></div>`;
+  const solo = T.questions.filter(q => !q.passageId);
+  if (solo.length) html += `<div class="card"><h2>Phần 1 — Câu đơn</h2>${solo.map(q => qHTML(q, ++n)).join('')}</div>`;
+  T.passages.forEach(p => {
+    const qs = T.questions.filter(q => q.passageId === p.id); if (!qs.length) return;
+    html += `<div class="card"><h2>${esc(p.title)}</h2><div class="passage">${esc(p.text)}</div>
+     ${p.audioUrl ? mediaHTML(p.audioUrl, 'audio') : ''}${p.videoUrl ? `<button class="sec" data-v="${esc(p.videoUrl)}" data-t="${esc(p.title)}">▶ Mở video bài nghe</button>` : ''}
+     ${qs.map(q => qHTML(q, ++n)).join('')}</div>`;
+  });
+  $('#app').innerHTML = html;
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => openVideo(b.dataset.v, b.dataset.t));
+  $('#sub').onclick = async () => { const a = collect(), un = T.questions.length - Object.keys(a).length;
+    if (await pop('Nộp bài?', `<p>Bạn còn <b>${un}</b> câu chưa trả lời. Nộp bài ngay?</p>`, [{ t: 'Làm tiếp', v: 0, c: 'sec' }, { t: 'Nộp bài', v: 1, c: 'dng' }])) submit('Tự nộp bài'); };
+  const tl = () => { const left = T.deadline - (Date.now() + OFFSET); $('#tl').textContent = mmss(left); if (left <= 0) submit('Hết giờ'); };
+  tl(); timer = setInterval(tl, 500);
+}
+const collect = () => { const a = {}; document.querySelectorAll('input[type=radio]:checked').forEach(i => a[i.name] = i.value); return a; };
+
+async function submit(reason) {
+  if (done) return; done = true; active = false; clearInterval(timer);
+  const answers = collect();
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  $('#app').innerHTML = '<div class="card">Đang nộp bài…</div>';
+  const r = await api({ action: 'submit', token: T.token, ...USER, answers, reason }).catch(() => ({ ok: false, error: 'Lỗi mạng' }));
+  const why = reason.startsWith('Vi phạm') ? `<p class="bad"><b>${esc(reason)}</b> — bài của bạn đã được nộp tự động.</p>` : `<p>${esc(reason)}.</p>`;
+  $('#app').innerHTML = `<h1>Đã kết thúc bài làm</h1><div class="card">${r.ok ? '' : '<p class="bad">' + esc(r.error) + '</p>'}</div>`;
+  pop('Kết quả', `${why}${r.ok ? `<p>Điểm của bạn: <b style="font-size:1.4rem">${r.score}/${r.total}</b></p>` : `<p class="bad">${esc(r.error)}</p>`}`, [{ t: 'Đóng', v: 1 }], { lock: true });
+}
+
+/* ===== GIÁM SÁT: chuyển tab / thoát fullscreen = nộp bài ===== */
+document.addEventListener('visibilitychange', () => { if (active && document.hidden) submit('Vi phạm: chuyển tab hoặc rời khỏi trang'); });
+document.addEventListener('fullscreenchange', () => { if (active && !document.fullscreenElement) submit('Vi phạm: thoát chế độ toàn màn hình'); });
+addEventListener('beforeunload', e => { if (active) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ===== ADMIN ===== */
+async function adminLogin() {
+  let pw = '';
+  const ok = await pop('Đăng nhập Admin', '<label>Mật khẩu<input id="pw" type="password"></label>', [{ t: 'Huỷ', v: 0, c: 'sec' }, { t: 'Đăng nhập', v: 1 }], { ok: (v, w) => { pw = w.querySelector('#pw').value; } });
+  if (!ok) return;
+  const r = await api({ action: 'adminData', pass: pw });
+  if (!r.ok) return msg('Lỗi', `<p class="bad">${esc(r.error)}</p>`);
+  ADMIN = pw; adminPanel(r);
+}
+const loc = ms => new Date(+ms - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+function adminPanel(d) {
+  const c = d.config;
+  const lis = d.passages.filter(p => p.kind === 'listening').map(p => `<div class="card" data-pid="${esc(p.id)}"><b>${esc(p.title)}</b>
+    <label>Link audio (vị trí 1)<input class="au" value="${esc(p.audioUrl)}" placeholder="https://… .mp3 / Google Drive / YouTube"></label>
+    <label>Link video (vị trí 2)<input class="vi" value="${esc(p.videoUrl)}" placeholder="https://… .mp4 / Google Drive / YouTube"></label>
+    <button class="sv">Lưu link</button> <button class="sec tr">Transcript</button> <button class="sec tl">Bản dịch</button>
+    <button class="sec pa">Nghe thử audio</button> <button class="sec pv">Xem thử video</button></div>`).join('');
+  const w = pop('Quản trị', `<h3>Thời gian & cấu hình</h3>
+    <label>Tên bài test<input id="a-t" value="${esc(c.title)}"></label>
+    <div class="row"><label>Mở lúc<input id="a-s" type="datetime-local" value="${loc(c.start)}"></label><label>Khoá lúc<input id="a-e" type="datetime-local" value="${loc(c.end)}"></label></div>
+    <div class="row"><label>Thời lượng (phút)<input id="a-d" type="number" value="${c.duration}"></label><label>Đổi mật khẩu admin<input id="a-p" type="password" placeholder="để trống nếu giữ"></label></div>
+    <button id="a-save">Lưu cấu hình</button><hr><h3>Bài nghe hiểu</h3>${lis}
+    <p class="mute">Link bài thi để gửi thí sinh: chính là địa chỉ trang này.</p>`, [{ t: 'Đóng', v: 1 }], { w: 560 });
+  setTimeout(() => {
+    const root = [...document.querySelectorAll('.pop')].pop(); if (!root) return;
+    root.querySelector('#a-save').onclick = async () => {
+      const g = i => root.querySelector(i).value;
+      const r = await api({ action: 'adminSave', pass: ADMIN, title: g('#a-t'), start: new Date(g('#a-s')).getTime(), end: new Date(g('#a-e')).getTime(), duration: g('#a-d'), adminPass: g('#a-p') });
+      if (r.ok && g('#a-p')) ADMIN = g('#a-p');
+      msg(r.ok ? 'Đã lưu' : 'Lỗi', r.ok ? '<p>Đã lưu cấu hình.</p>' : `<p class="bad">${esc(r.error)}</p>`);
+    };
+    root.querySelectorAll('[data-pid]').forEach(card => {
+      const p = d.passages.find(x => x.id === card.dataset.pid), au = () => card.querySelector('.au').value.trim(), vi = () => card.querySelector('.vi').value.trim();
+      card.querySelector('.sv').onclick = async () => { const r = await api({ action: 'adminMedia', pass: ADMIN, passageId: p.id, audioUrl: au(), videoUrl: vi() }); msg(r.ok ? 'Đã lưu' : 'Lỗi', r.ok ? '<p>Đã lưu link audio / video.</p>' : `<p class="bad">${esc(r.error)}</p>`); };
+      card.querySelector('.tr').onclick = () => pop('Transcript', `<p>${esc(p.transcript) || '<i>Chưa có</i>'}</p>`, [{ t: 'Đóng', v: 1 }], { w: 480 });
+      card.querySelector('.tl').onclick = () => pop('Bản dịch', `<p>${esc(p.translation) || '<i>Chưa có</i>'}</p>`, [{ t: 'Đóng', v: 1 }], { w: 480 });
+      card.querySelector('.pa').onclick = () => au() ? pop('Audio', mediaHTML(au(), 'audio'), [{ t: 'Đóng', v: 1 }], { w: 460 }) : msg('Thiếu link', '<p>Chưa nhập link audio.</p>');
+      card.querySelector('.pv').onclick = () => vi() ? openVideo(vi(), p.title) : msg('Thiếu link', '<p>Chưa nhập link video.</p>');
+    });
+  }, 0);
+}
+
+home();
+</script>
+</body>
+</html>
